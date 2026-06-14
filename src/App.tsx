@@ -19,7 +19,7 @@ const App: React.FC = () => {
       try {
         await icoreRegistry.loadFromUrl();
         console.log('ICORE conference registry loaded successfully.');
-      } catch (err) {
+      } catch (err: unknown) {
         console.error('Failed to load ICORE conference registry:', err);
       }
     };

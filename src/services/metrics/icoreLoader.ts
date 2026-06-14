@@ -111,16 +111,16 @@ class IcoreRegistry {
               
               this.isLoaded = true;
               resolve();
-            } catch (err) {
-              reject(err);
+            } catch (err: unknown) {
+              reject(err instanceof Error ? err : new Error(String(err)));
             }
           },
-          error: (err: any) => reject(err),
+          error: (err: unknown) => reject(err instanceof Error ? err : new Error(String(err))),
         });
       });
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Error loading ICORE registry:', err);
-      throw err;
+      throw err instanceof Error ? err : new Error(String(err));
     }
   }
 

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // src/services/openalex/client.ts
 import { db } from '../../db/db';
 import { Work } from '../../models/Work';

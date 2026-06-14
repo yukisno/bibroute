@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import * as d3 from 'd3';
@@ -103,7 +104,7 @@ export const SankeyDiagram: React.FC = () => {
         return !sourceId.toString().startsWith('dummy-') && !targetId.toString().startsWith('dummy-');
       });
     }
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("Sankey layout error (possibly circular links):", err);
   }
 

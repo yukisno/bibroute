@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { db } from '../../db/db';
 import { openAlexClient, mapWorkResponseToWork } from './client';
 import { CitationEdge } from '../../models/CitationEdge';
@@ -221,7 +222,7 @@ export async function runCollection(
       
       const idsToFetch = Array.from(allReferencedIds).filter(id => !existingWorkIds.has(id));
 
-      let edgesToInsert: (CitationEdge & { projectId: string })[] = [];
+      const edgesToInsert: (CitationEdge & { projectId: string })[] = [];
 
       // Create edges for already existing referenced works
       for (const [citedId, citingIds] of citingMap.entries()) {

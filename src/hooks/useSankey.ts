@@ -189,7 +189,7 @@ export const useSankey = () => {
 
     // 3. Format for D3 and apply link weight filter
     const links = Array.from(linksMap.entries())
-      .filter(([_, value]) => value >= minLinkWeight)
+      .filter(([, value]) => value >= minLinkWeight)
       .map(([id, value]) => {
         const [source, target] = id.split('->');
         return { source, target, value };

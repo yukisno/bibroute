@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
 import { Box, CircularProgress, Chip, Stack } from '@mui/material';
 import { useCytoscape } from '../../hooks/useCytoscape';

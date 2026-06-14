@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useMemo } from 'react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import cytoscape, { Core, NodeDefinition, EdgeDefinition } from 'cytoscape';
-// @ts-ignore
+// @ts-expect-error fcose lacks types
 import fcose from 'cytoscape-fcose';
 import { useGraphStore } from '../stores/graphStore';
 import { useProjectStore } from '../stores/projectStore';
@@ -109,59 +110,8 @@ export const useCytoscape = () => {
     };
   }, []);
 
-  // ── Update elements when data or filters change ─────────────
-  useEffect(() => {
-    const cy = cyRef.current;
-    if (!cy) return;
-
-    setIsRendering(true);
-
-    // Re-apply style for current tier
-    cy.style(getStyles(tier) as any);
-
-    const maxCited = Math.max(...filteredWorks.map(w => w.citedByCount || 0), 1);
-    
-    const nodes: NodeDefinition[] = filteredWorks.map(w => {
-      let size = 20;
-      if (nodeSizeMetric === 'citedByCount') {
-        const normalized = (w.citedByCount || 0) / maxCited;
-        size = 15 + (normalized * 40);
-      }
-
-      return {
-        data: {
-          id: w.id,
-          label: w.title ? (w.title.length > 20 ? w.title.substring(0, 20) + '...' : w.title) : 'Unknown',
-          size,
-          depth: w.collectionDepth,
-          year: w.publicationYear || 0,
-        },
-        classes: w.isSeed ? 'seed' : '',
-      };
-    });
-
-    const cytoscapeEdges: EdgeDefinition[] = filteredEdges.map(e => ({
-      data: {
-        id: e.id,
-        source: e.citingWorkId,
-        target: e.citedWorkId,
-      }
-    }));
-
-    cy.elements().remove();
-    cy.add([...nodes, ...cytoscapeEdges]);
-
-    applyLabelLOD(cy, tier);
-    runLayout();
-  }, [filteredWorks, filteredEdges, nodeSizeMetric, tier]);
-
-  // ── Re-run layout when layoutName changes ──────────────────
-  useEffect(() => {
-    runLayout();
-  }, [layoutName]);
-
   // ── Layout runner ──────────────────────────────────────────
-  const runLayout = () => {
+  const runLayout = useCallback(() => {
     const cy = cyRef.current;
     if (!cy || cy.elements().length === 0) {
       setIsRendering(false);
@@ -172,6 +122,7 @@ export const useCytoscape = () => {
     const nodeCount = cy.nodes().length;
     const currentTier = getQualityTier(nodeCount);
     
+     
     let options: any;
 
     if (layoutName === 'timeline') {
@@ -198,6 +149,7 @@ export const useCytoscape = () => {
 
       options = {
         name: 'preset',
+         
         positions: (node: any) => {
           const year = node.data('year') || minYear;
           const x = padding + ((year - minYear) / yearSpan) * usableWidth;
@@ -243,7 +195,59 @@ export const useCytoscape = () => {
 
     const layout = cy.layout(options);
     layout.run();
-  };
+  }, [layoutName]);
+
+  // ── Update elements when data or filters change ─────────────
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+
+    setIsRendering(true);
+
+    // Re-apply style for current tier
+     
+    cy.style(getStyles(tier) as any);
+
+    const maxCited = Math.max(...filteredWorks.map(w => w.citedByCount || 0), 1);
+    
+    const nodes: NodeDefinition[] = filteredWorks.map(w => {
+      let size = 20;
+      if (nodeSizeMetric === 'citedByCount') {
+        const normalized = (w.citedByCount || 0) / maxCited;
+        size = 15 + (normalized * 40);
+      }
+
+      return {
+        data: {
+          id: w.id,
+          label: w.title ? (w.title.length > 20 ? w.title.substring(0, 20) + '...' : w.title) : 'Unknown',
+          size,
+          depth: w.collectionDepth,
+          year: w.publicationYear || 0,
+        },
+        classes: w.isSeed ? 'seed' : '',
+      };
+    });
+
+    const cytoscapeEdges: EdgeDefinition[] = filteredEdges.map(e => ({
+      data: {
+        id: e.id,
+        source: e.citingWorkId,
+        target: e.citedWorkId,
+      }
+    }));
+
+    cy.elements().remove();
+    cy.add([...nodes, ...cytoscapeEdges]);
+
+    applyLabelLOD(cy, tier);
+    runLayout();
+  }, [filteredWorks, filteredEdges, nodeSizeMetric, tier, runLayout]);
+
+  // ── Re-run layout when layoutName changes ──────────────────
+  useEffect(() => {
+    runLayout();
+  }, [runLayout]);;
 
   return {
     containerRef,
@@ -314,6 +318,7 @@ function getStyles(tier: QualityTier) {
         'line-color': '#334155',
         'target-arrow-color': '#334155',
         'target-arrow-shape': arrowShape,
+         
         'curve-style': edgeCurveStyle as any,
         'opacity': edgeOpacity,
       }

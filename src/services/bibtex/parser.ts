@@ -115,12 +115,14 @@ export function parseBibtex(bibtexText: string): ParsedBibtexResult {
         };
 
         works.push(work);
-      } catch (err: any) {
-        errors.push(`Error parsing entry '${entry.citationKey || 'unknown'}': ${err.message}`);
+      } catch (err: unknown) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        errors.push(`Error parsing entry '${entry.citationKey || 'unknown'}': ${errorMsg}`);
       }
     }
-  } catch (err: any) {
-    errors.push(`Global parsing error: ${err.message}`);
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    errors.push(`Global parsing error: ${errorMsg}`);
   }
 
   return { works, errors };

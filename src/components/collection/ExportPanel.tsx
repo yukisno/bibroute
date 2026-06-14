@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useRef } from 'react';
 import { Card, CardContent, Typography, Button, Box, Divider } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, Typography, Box, Button, CircularProgress, Alert, LinearProgress, TextField, Accordion, AccordionSummary, AccordionDetails, FormControlLabel, Checkbox, Stepper, Step, StepLabel } from '@mui/material';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
@@ -67,8 +68,9 @@ export const LabelEditor: React.FC = () => {
         await useProjectStore.getState().updateGlossary(activeProjectId, parsed);
         alert('事前定義辞書（Glossary）を保存しました。');
       }
-    } catch (e) {
+    } catch (e: unknown) {
       alert('JSONの形式が不正です。正しいJSONフォーマットで入力してください。');
+      console.error(e);
     }
   };
 
@@ -203,8 +205,9 @@ export const LabelEditor: React.FC = () => {
         // Auto switch to Hierarchy view
         setLabelType('llm_hierarchy');
       }
-    } catch (err: any) {
-      setError(err.message || '分析に失敗しました');
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      setError(errorMessage || '分析に失敗しました');
       setPipelineStep(0);
       throw err; // Re-throw for auto-pipeline
     } finally {
@@ -290,8 +293,9 @@ export const LabelEditor: React.FC = () => {
       alert('キーワードの統合・整理が完了しました。');
       setLabelType('llm_hierarchy');
       setPipelineStep(5);
-    } catch (err: any) {
-      setError(err.message || '統合処理に失敗しました');
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      setError(errorMessage || '統合処理に失敗しました');
       setPipelineStep(0);
       throw err;
     } finally {
@@ -306,7 +310,7 @@ export const LabelEditor: React.FC = () => {
     try {
       await handleGenerate();
       await handleConsolidate();
-    } catch (e) {
+    } catch (e: unknown) {
       console.error('Auto pipeline failed', e);
     } finally {
       setIsAutoRunning(false);

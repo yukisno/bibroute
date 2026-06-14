@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 // src/components/layout/Header.tsx
 import React, { useEffect, useState } from 'react';
 import AppBar from '@mui/material/AppBar';

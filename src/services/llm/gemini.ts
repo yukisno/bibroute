@@ -63,17 +63,23 @@ Output your response strictly as a JSON object in the following format:
         }
       });
 
-      let content = response.text || '';
+      const content = response.text || '';
       
       try {
         const parsed = extractAndRepairJson(content, AnalysisSchema);
         return parsed as LlmAnalysisResult;
-      } catch (parseErr: any) {
-        throw new Error(`Failed to parse JSON: ${parseErr.message}. Content was: ${content.substring(0, 100)}...`);
+      } catch (parseErr: unknown) {
+        if (parseErr instanceof Error) {
+          throw new Error(`Failed to parse JSON: ${parseErr.message}. Content was: ${content.substring(0, 100)}...`, { cause: parseErr });
+        }
+        throw new Error(`Failed to parse JSON: ${String(parseErr)}. Content was: ${content.substring(0, 100)}...`, { cause: parseErr });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Gemini API Error:", err);
-      throw new Error(`Gemini API Error: ${err.message}`);
+      if (err instanceof Error) {
+        throw new Error(`Gemini API Error: ${err.message}`, { cause: err });
+      }
+      throw new Error(`Gemini API Error: ${String(err)}`, { cause: err });
     }
   }
 }

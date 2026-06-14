@@ -1,4 +1,4 @@
-// @ts-ignore
+// @ts-expect-error ml-kmeans lacks type definitions
 import kmeans from 'ml-kmeans';
 
 export interface ClusterResult {

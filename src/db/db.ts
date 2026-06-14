@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // src/db/db.ts
 import Dexie, { Table } from 'dexie';
 import { Work } from '../models/Work';

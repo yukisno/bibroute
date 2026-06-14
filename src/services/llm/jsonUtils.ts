@@ -27,18 +27,21 @@ export function extractAndRepairJson<T>(content: string, schema?: z.ZodType<T>):
   }
 
   // 4. Repair and Parse
-  let parsed: any;
+  let parsed: unknown;
   try {
     // Attempt standard parse first for speed
     parsed = JSON.parse(cleaned);
-  } catch (err) {
+  } catch {
     // If it fails, attempt to repair (fixes missing quotes, trailing commas, truncated JSON, etc.)
     try {
       const repaired = jsonrepair(cleaned);
       parsed = JSON.parse(repaired);
       console.warn('JSON was automatically repaired:', { original: cleaned, repaired });
-    } catch (repairErr: any) {
-      throw new Error(`Failed to parse and repair JSON: ${repairErr.message}. Content was: ${cleaned.substring(0, 200)}...`);
+    } catch (repairErr: unknown) {
+      if (repairErr instanceof Error) {
+        throw new Error(`Failed to parse and repair JSON: ${repairErr.message}. Content was: ${cleaned.substring(0, 200)}...`, { cause: repairErr });
+      }
+      throw new Error(`Failed to parse and repair JSON: ${String(repairErr)}. Content was: ${cleaned.substring(0, 200)}...`, { cause: repairErr });
     }
   }
 

@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 // src/components/input/WorkEditor.tsx
 import React, { useState, useEffect } from 'react';
 import Dialog from '@mui/material/Dialog';

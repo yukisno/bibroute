@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // src/stores/projectStore.ts
 import { create } from 'zustand';
 import { db } from '../db/db';

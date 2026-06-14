@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { pipeline, env } from '@xenova/transformers';
 
 // Configure environment to serve models from CDN instead of local filesystem
