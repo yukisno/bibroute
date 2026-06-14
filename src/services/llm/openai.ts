@@ -1,4 +1,4 @@
-import ky from 'ky';
+import { OpenAI, AzureOpenAI } from 'openai';
 import { LlmAdapter, LlmConfig, TaxonomyConfig } from './types';
 import { Work, LlmAnalysisResult } from '../../models/Work';
 import { extractAndRepairJson } from './jsonUtils';
@@ -13,12 +13,41 @@ const AnalysisSchema = z.object({
 });
 
 export class OpenAiAdapter implements LlmAdapter {
+  private providerType: 'openai' | 'azure' | 'custom';
+
+  constructor(providerType: 'openai' | 'azure' | 'custom' = 'openai') {
+    this.providerType = providerType;
+  }
+
   async analyzeWork(work: Work, taxonomy: TaxonomyConfig, config: LlmConfig): Promise<LlmAnalysisResult> {
-    if (!config.apiKey) {
-      throw new Error("OpenAI API key is missing");
+    if (this.providerType !== 'custom' && !config.apiKey) {
+      throw new Error(`${this.providerType === 'azure' ? 'Azure OpenAI' : 'OpenAI'} API key is missing`);
     }
 
-    const endpoint = config.endpoint || 'https://api.openai.com/v1/chat/completions';
+    let client: OpenAI | AzureOpenAI;
+
+    if (this.providerType === 'azure') {
+      if (!config.azureEndpoint) throw new Error("Azure OpenAI endpoint is missing");
+      if (!config.azureDeployment) throw new Error("Azure OpenAI deployment name is missing");
+      client = new AzureOpenAI({
+        endpoint: config.azureEndpoint,
+        apiKey: config.apiKey,
+        apiVersion: config.azureApiVersion || '2025-04-01-preview',
+        deployment: config.azureDeployment,
+        dangerouslyAllowBrowser: true,
+      });
+    } else if (this.providerType === 'custom') {
+      client = new OpenAI({
+        apiKey: config.apiKey || 'dummy-key',
+        baseURL: config.endpoint || 'http://localhost:1234/v1',
+        dangerouslyAllowBrowser: true,
+      });
+    } else {
+      client = new OpenAI({
+        apiKey: config.apiKey,
+        dangerouslyAllowBrowser: true,
+      });
+    }
     
     const knownDomains = taxonomy.dynamicTaxonomy?.domains?.length ? taxonomy.dynamicTaxonomy.domains.join(', ') : 'None yet';
     const knownTasks = taxonomy.dynamicTaxonomy?.tasks?.length ? taxonomy.dynamicTaxonomy.tasks.join(', ') : 'None yet';
@@ -54,29 +83,32 @@ Output your response strictly as a JSON object in the following format:
 }`;
 
     try {
-      const response = await ky.post(endpoint, {
-        headers: {
-          'Authorization': `Bearer ${config.apiKey}`,
-        },
-        json: {
-          model: config.modelName || 'gpt-4o-mini',
-          messages: [{ role: 'user', content: prompt }],
-          response_format: { type: 'json_object' }
-        },
-        timeout: 60000,
-      }).json<any>();
+      const response = await client.chat.completions.create({
+        model: config.modelName || 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: 'json_object' },
+      });
 
-      let content = response.choices[0].message.content;
+      const content = response.choices[0]?.message?.content;
+      if (!content) {
+          throw new Error('No content returned from LLM');
+      }
       
       try {
         const parsed = extractAndRepairJson(content, AnalysisSchema);
         return parsed as LlmAnalysisResult;
-      } catch (parseErr: any) {
-        throw new Error(`Failed to parse JSON: ${parseErr.message}. Content was: ${content.substring(0, 100)}...`);
+      } catch (parseErr: unknown) {
+        if (parseErr instanceof Error) {
+          throw new Error(`Failed to parse JSON: ${parseErr.message}. Content was: ${content.substring(0, 100)}...`, { cause: parseErr });
+        }
+        throw new Error(`Failed to parse JSON: ${String(parseErr)}. Content was: ${content.substring(0, 100)}...`, { cause: parseErr });
       }
-    } catch (err: any) {
-      console.error("OpenAI API Error:", err);
-      throw new Error(`OpenAI API Error: ${err.message}`);
+    } catch (err: unknown) {
+      console.error(`${this.providerType} API Error:`, err);
+      if (err instanceof Error) {
+        throw new Error(`${this.providerType} API Error: ${err.message}`, { cause: err });
+      }
+      throw new Error(`${this.providerType} API Error: ${String(err)}`, { cause: err });
     }
   }
 }

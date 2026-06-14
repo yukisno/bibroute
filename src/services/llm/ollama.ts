@@ -64,21 +64,42 @@ Output ONLY a valid JSON object in the following format. Do not include any mark
         json: {
           model: model,
           prompt: prompt,
-          stream: false,
+          stream: true, // Prevent browser 5-minute idle timeout
           options: { 
-            num_ctx: numCtx, // Dynamically adjusted for 6GB VRAM environments
-            num_gpu: -1      // Offload as many layers as possible to GPU
+            num_ctx: numCtx,
+            num_gpu: -1
           }
         },
-        timeout: 600000, // 10 minutes
-      }).json<any>();
+        timeout: false,
+      });
 
-      // Thinking models (e.g. qwen3.5) put output in `thinking` field, not `response`.
-      let content = response.response || response.thinking || '';
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("Failed to read response body");
       
-      // If done_reason is "length", the output was truncated — log a warning
-      if (response.done_reason === 'length') {
-        console.warn(`Ollama: output truncated for "${work.title}" (done_reason=length)`);
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let content = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep the last incomplete line in the buffer
+        
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const parsed = JSON.parse(line);
+            content += (parsed.response || parsed.thinking || '');
+            if (parsed.done_reason === 'length') {
+              console.warn(`Ollama: output truncated for "${work.title}" (done_reason=length)`);
+            }
+          } catch {
+            // Ignore parse errors for malformed lines
+          }
+        }
       }
 
       if (!content || content.trim() === '') {
@@ -88,15 +109,21 @@ Output ONLY a valid JSON object in the following format. Do not include any mark
       try {
         const parsed = extractAndRepairJson(content, AnalysisSchema);
         return parsed as LlmAnalysisResult;
-      } catch (parseErr: any) {
-        throw new Error(`Failed to parse JSON: ${parseErr.message}. Content was: ${content.substring(0, 100)}...`);
+      } catch (parseErr: unknown) {
+        if (parseErr instanceof Error) {
+          throw new Error(`Failed to parse JSON: ${parseErr.message}. Content was: ${content.substring(0, 100)}...`, { cause: parseErr });
+        }
+        throw new Error(`Failed to parse JSON: ${String(parseErr)}. Content was: ${content.substring(0, 100)}...`, { cause: parseErr });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Ollama API Error Details:", err);
-      if (err.name === 'TimeoutError') {
-         throw new Error(`Ollama API Error: Timeout (10 min).`);
+      if (err instanceof Error) {
+        if (err.name === 'TimeoutError') {
+           throw new Error(`Ollama API Error: Timeout (10 min).`, { cause: err });
+        }
+        throw new Error(`Ollama API Error: ${err.message}`, { cause: err });
       }
-      throw new Error(`Ollama API Error: ${err.message}`);
+      throw new Error(`Ollama API Error: ${String(err)}`, { cause: err });
     }
   }
 }

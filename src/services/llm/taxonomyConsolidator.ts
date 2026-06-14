@@ -1,4 +1,5 @@
 import ky from 'ky';
+import { OpenAI, AzureOpenAI } from 'openai';
 import { GoogleGenAI } from '@google/genai';
 import { LlmConfig } from './types';
 import { extractAndRepairJson } from './jsonUtils';
@@ -21,7 +22,7 @@ export class TaxonomyConsolidator {
     labels: string[],
     categoryName: string,
     maxCategories: number,
-    provider: 'openai' | 'gemini' | 'ollama',
+    provider: 'openai' | 'gemini' | 'ollama' | 'azure' | 'custom',
     config: LlmConfig,
     progressCb?: (current: number, total: number, message: string) => void
   ): Promise<ConsolidationMapping> {
@@ -96,7 +97,7 @@ export class TaxonomyConsolidator {
     categories: string[],
     categoryName: string,
     maxCategories: number,
-    provider: 'openai' | 'gemini' | 'ollama',
+    provider: 'openai' | 'gemini' | 'ollama' | 'azure' | 'custom',
     config: LlmConfig,
     batchSize: number,
     round: number,
@@ -159,7 +160,7 @@ Output JSON format example:
           roundMapping[label] = standardized;
           knownStandardized.add(standardized);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error(`[Consolidation] Error parsing/repairing JSON for batch. Falling back to original labels. Error:`, err);
         // Graceful fallback: map labels to themselves
         for (const label of batch) {
@@ -176,25 +177,47 @@ Output JSON format example:
    */
   private static async callLlm(
     prompt: string,
-    provider: 'openai' | 'gemini' | 'ollama',
+    provider: 'openai' | 'gemini' | 'ollama' | 'azure' | 'custom',
     config: LlmConfig
   ): Promise<string> {
     let content = '';
 
-    if (provider === 'openai') {
-      const endpoint = config.endpoint || 'https://api.openai.com/v1/chat/completions';
-      const response = await ky.post(endpoint, {
-        headers: {
-          'Authorization': `Bearer ${config.apiKey}`,
-        },
-        json: {
-          model: config.modelName || 'gpt-4o-mini',
-          messages: [{ role: 'user', content: prompt }],
-          response_format: { type: "json_object" }
-        },
-        timeout: 120000,
-      }).json<any>();
-      content = response.choices[0].message.content || '';
+    if (provider === 'openai' || provider === 'azure' || provider === 'custom') {
+      if (provider !== 'custom' && !config.apiKey) {
+        throw new Error(`${provider === 'azure' ? 'Azure OpenAI' : 'OpenAI'} API key is missing`);
+      }
+
+      let client: OpenAI | AzureOpenAI;
+
+      if (provider === 'azure') {
+        if (!config.azureEndpoint) throw new Error("Azure OpenAI endpoint is missing");
+        if (!config.azureDeployment) throw new Error("Azure OpenAI deployment name is missing");
+        client = new AzureOpenAI({
+          endpoint: config.azureEndpoint,
+          apiKey: config.apiKey,
+          apiVersion: config.azureApiVersion || '2025-04-01-preview',
+          deployment: config.azureDeployment,
+          dangerouslyAllowBrowser: true,
+        });
+      } else if (provider === 'custom') {
+        client = new OpenAI({
+          apiKey: config.apiKey || 'dummy-key',
+          baseURL: config.endpoint || 'http://localhost:1234/v1',
+          dangerouslyAllowBrowser: true,
+        });
+      } else {
+        client = new OpenAI({
+          apiKey: config.apiKey,
+          dangerouslyAllowBrowser: true,
+        });
+      }
+
+      const response = await client.chat.completions.create({
+        model: config.modelName || 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        response_format: { type: "json_object" }
+      });
+      content = response.choices[0]?.message?.content || '';
     }
     else if (provider === 'gemini') {
       const model = config.modelName || 'gemini-2.5-flash';
@@ -224,21 +247,45 @@ Output JSON format example:
         json: {
           model: model,
           prompt: prompt,
-          stream: false,
+          stream: true, // Prevent browser 5-minute idle timeout
           options: { 
             num_ctx: numCtx,
             num_gpu: -1
           }
         },
-        timeout: 300000, // 5 minutes
-      }).json<any>();
-      content = response.response || response.thinking || '';
+        timeout: false,
+      });
 
-      if (response.done_reason === 'length') {
-        throw new Error(
-          `Ollama: Context length limit reached (done_reason=length). ` +
-          `Batch size or num_ctx adjustment is required.`
-        );
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("Failed to read response body");
+      
+      const decoder = new TextDecoder();
+      let buffer = '';
+      
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep the last incomplete line in the buffer
+        
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let parsed: { response?: string; thinking?: string; done_reason?: string };
+          try {
+            parsed = JSON.parse(line);
+          } catch {
+            // Ignore parse errors for malformed lines
+            continue;
+          }
+          if (parsed) {
+            content += (parsed.response || parsed.thinking || '');
+            if (parsed.done_reason === 'length') {
+              throw new Error(`Ollama: Context length limit reached (done_reason=length). Batch size or num_ctx adjustment is required.`);
+            }
+          }
+        }
       }
     }
 

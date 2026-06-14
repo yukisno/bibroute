@@ -31,6 +31,12 @@ export const SettingsPage: React.FC = () => {
     setLlmModelName,
     llmEndpoint,
     setLlmEndpoint,
+    llmAzureEndpoint,
+    setLlmAzureEndpoint,
+    llmAzureDeployment,
+    setLlmAzureDeployment,
+    llmAzureApiVersion,
+    setLlmAzureApiVersion,
     llmRequestInterval,
     setLlmRequestInterval,
     useConsolidationLlm,
@@ -38,11 +44,17 @@ export const SettingsPage: React.FC = () => {
     consolidationLlmApiKey,
     consolidationLlmModelName,
     consolidationLlmEndpoint,
+    consolidationLlmAzureEndpoint,
+    consolidationLlmAzureDeployment,
+    consolidationLlmAzureApiVersion,
     setUseConsolidationLlm,
     setConsolidationLlmProvider,
     setConsolidationLlmApiKey,
     setConsolidationLlmModelName,
     setConsolidationLlmEndpoint,
+    setConsolidationLlmAzureEndpoint,
+    setConsolidationLlmAzureDeployment,
+    setConsolidationLlmAzureApiVersion,
     llmConcurrency,
     setLlmConcurrency,
   } = useSettingsStore();
@@ -50,8 +62,10 @@ export const SettingsPage: React.FC = () => {
   const getModelOptions = (provider: LlmProvider) => {
     switch (provider) {
       case 'openai': return ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'];
+      case 'azure': return ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo'];
       case 'gemini': return ['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
       case 'ollama': return ['qwen3.5:0.8b', 'qwen3.5:4b', 'qwen3.5:9b', 'qwen2.5:7b', 'qwen2.5:14b', 'qwen:4b', 'qwen:7b', 'llama3', 'mistral'];
+      case 'custom': return ['local-model'];
       default: return [];
     }
   };
@@ -130,6 +144,8 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => setLlmProvider(e.target.value as LlmProvider)}
               >
                 <MenuItem value="openai">OpenAI (ChatGPT)</MenuItem>
+                <MenuItem value="azure">Azure OpenAI</MenuItem>
+                <MenuItem value="custom">OpenAI互換エンドポイント (Custom)</MenuItem>
                 <MenuItem value="gemini">Google Gemini</MenuItem>
                 <MenuItem value="ollama">Ollama (ローカルLLM)</MenuItem>
               </Select>
@@ -144,18 +160,53 @@ export const SettingsPage: React.FC = () => {
                 value={llmApiKey}
                 onChange={(e) => setLlmApiKey(e.target.value)}
                 placeholder="APIキーを入力"
+                helperText={llmProvider === 'custom' ? "ローカルの互換サーバーの場合、任意のダミー文字列でも動作する場合があります。" : ""}
               />
             )}
 
-            {llmProvider === 'ollama' && (
+            {llmProvider === 'azure' && (
+              <>
+                <TextField
+                  label="Azure エンドポイント"
+                  variant="outlined"
+                  fullWidth
+                  value={llmAzureEndpoint}
+                  onChange={(e) => setLlmAzureEndpoint(e.target.value)}
+                  placeholder="https://YOUR_RESOURCE_NAME.openai.azure.com/"
+                  helperText="Azure OpenAI リソースのベースURL"
+                />
+                <TextField
+                  label="デプロイメント名"
+                  variant="outlined"
+                  fullWidth
+                  value={llmAzureDeployment}
+                  onChange={(e) => setLlmAzureDeployment(e.target.value)}
+                  placeholder="gpt-4o-mini-deployment"
+                  helperText="Azure 上でデプロイしたモデルの名前"
+                />
+                <TextField
+                  label="API バージョン"
+                  variant="outlined"
+                  fullWidth
+                  value={llmAzureApiVersion}
+                  onChange={(e) => setLlmAzureApiVersion(e.target.value)}
+                  placeholder="2025-04-01-preview"
+                  helperText="使用するAzure APIのバージョン"
+                />
+              </>
+            )}
+
+            {(llmProvider === 'ollama' || llmProvider === 'custom') && (
               <TextField
                 label="API エンドポイント"
                 variant="outlined"
                 fullWidth
                 value={llmEndpoint}
                 onChange={(e) => setLlmEndpoint(e.target.value)}
-                placeholder="http://localhost:11434/api/generate"
-                helperText="OllamaのGenerate APIのエンドポイントURLを指定します。ローカル実行時はCORSエラーにご注意ください。"
+                placeholder={llmProvider === 'ollama' ? "http://localhost:11434/api/generate" : "http://localhost:1234/v1"}
+                helperText={llmProvider === 'ollama' 
+                  ? "OllamaのGenerate APIのエンドポイントURLを指定します。ローカル実行時はCORSエラーにご注意ください。"
+                  : "OpenAI互換サーバーのベースURLを指定します（vLLMやLM Studio等）。"}
               />
             )}
 
@@ -227,6 +278,8 @@ export const SettingsPage: React.FC = () => {
                     onChange={(e) => setConsolidationLlmProvider(e.target.value as LlmProvider)}
                   >
                     <MenuItem value="openai">OpenAI (ChatGPT)</MenuItem>
+                    <MenuItem value="azure">Azure OpenAI</MenuItem>
+                    <MenuItem value="custom">OpenAI互換エンドポイント (Custom)</MenuItem>
                     <MenuItem value="gemini">Google Gemini</MenuItem>
                     <MenuItem value="ollama">Ollama (ローカルLLM)</MenuItem>
                   </Select>
@@ -244,14 +297,43 @@ export const SettingsPage: React.FC = () => {
                   />
                 )}
 
-                {consolidationLlmProvider === 'ollama' && (
+                {consolidationLlmProvider === 'azure' && (
+                  <>
+                    <TextField
+                      label="統合用 Azure エンドポイント"
+                      variant="outlined"
+                      fullWidth
+                      value={consolidationLlmAzureEndpoint}
+                      onChange={(e) => setConsolidationLlmAzureEndpoint(e.target.value)}
+                      placeholder="https://YOUR_RESOURCE_NAME.openai.azure.com/"
+                    />
+                    <TextField
+                      label="統合用 デプロイメント名"
+                      variant="outlined"
+                      fullWidth
+                      value={consolidationLlmAzureDeployment}
+                      onChange={(e) => setConsolidationLlmAzureDeployment(e.target.value)}
+                      placeholder="gpt-4o-deployment"
+                    />
+                    <TextField
+                      label="統合用 API バージョン"
+                      variant="outlined"
+                      fullWidth
+                      value={consolidationLlmAzureApiVersion}
+                      onChange={(e) => setConsolidationLlmAzureApiVersion(e.target.value)}
+                      placeholder="2025-04-01-preview"
+                    />
+                  </>
+                )}
+
+                {(consolidationLlmProvider === 'ollama' || consolidationLlmProvider === 'custom') && (
                   <TextField
                     label="統合用 API エンドポイント"
                     variant="outlined"
                     fullWidth
                     value={consolidationLlmEndpoint}
                     onChange={(e) => setConsolidationLlmEndpoint(e.target.value)}
-                    placeholder="http://localhost:11434/api/generate"
+                    placeholder={consolidationLlmProvider === 'ollama' ? "http://localhost:11434/api/generate" : "http://localhost:1234/v1"}
                   />
                 )}
 

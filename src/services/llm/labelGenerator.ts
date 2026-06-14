@@ -37,15 +37,15 @@ async function processWithConcurrency<T, R>(items: T[], limit: number, fn: (item
 }
 
 export class LabelGenerator {
-  private static getAdapter(provider: 'openai' | 'gemini' | 'ollama'): LlmAdapter {
-    if (provider === 'openai') return new OpenAiAdapter();
+  private static getAdapter(provider: 'openai' | 'gemini' | 'ollama' | 'azure' | 'custom'): LlmAdapter {
+    if (provider === 'openai' || provider === 'azure' || provider === 'custom') return new OpenAiAdapter(provider);
     if (provider === 'gemini') return new GeminiAdapter();
     if (provider === 'ollama') return new OllamaAdapter();
     throw new Error(`Unsupported LLM provider: ${provider}`);
   }
 
   static async analyzeWorks(
-    provider: 'openai' | 'gemini' | 'ollama', 
+    provider: 'openai' | 'gemini' | 'ollama' | 'azure' | 'custom', 
     config: LlmConfig, 
     taxonomy: TaxonomyConfig,
     works: Work[],
@@ -55,7 +55,7 @@ export class LabelGenerator {
     const adapter = this.getAdapter(provider);
     
     // Concurrency limit: Use user setting if available, otherwise default to 1 for Ollama, 5 for Cloud.
-    let concurrencyLimit = config.concurrency || (provider === 'ollama' ? 1 : 5);
+    const concurrencyLimit = config.concurrency || (provider === 'ollama' ? 1 : 5);
     
     let completedCount = 0;
     
@@ -66,7 +66,7 @@ export class LabelGenerator {
     };
     
     const assignments = await processWithConcurrency(works, concurrencyLimit, async (work) => {
-      let lastError: any;
+      let lastError: unknown;
       
       const textToMatch = `${work.title || ''} ${work.abstract || ''}`;
       const preMatchedDomain = matchGlossaryField(textToMatch, taxonomy.glossary?.domains);
@@ -141,16 +141,17 @@ export class LabelGenerator {
             });
           }
           return assignment;
-        } catch (err: any) {
+        } catch (err: unknown) {
           lastError = err;
           console.warn(`Attempt ${attempt} failed for work ${work.id}:`, err);
         }
       }
 
       // If all attempts failed, mark as Error and continue
+      const errorMsg = lastError instanceof Error ? lastError.message : String(lastError);
       console.error(`All 3 attempts failed for work ${work.id}:`, lastError);
       completedCount++;
-      onProgress(completedCount, works.length, `Error on ${work.id}: ${lastError?.message}`);
+      onProgress(completedCount, works.length, `Error on ${work.id}: ${errorMsg}`);
       
       const errorAssignment = { 
         workId: work.id, 
@@ -158,7 +159,7 @@ export class LabelGenerator {
           domain: 'Error', 
           task: 'Error', 
           method: 'Error', 
-          reasoning: lastError?.message || 'Failed after 3 attempts' 
+          reasoning: errorMsg || 'Failed after 3 attempts' 
         } 
       };
       if (onItemComplete) {
@@ -183,7 +184,7 @@ export class LabelGenerator {
    * 4. Propagate LLM labels to all cluster members
    */
   static async analyzeByClusters(
-    provider: 'openai' | 'gemini' | 'ollama', 
+    provider: 'openai' | 'gemini' | 'ollama' | 'azure' | 'custom', 
     config: LlmConfig, 
     taxonomy: TaxonomyConfig,
     works: Work[],

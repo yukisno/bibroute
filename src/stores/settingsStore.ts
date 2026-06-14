@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 
 export type ActivePage = 'project' | 'network' | 'sankey' | 'settings';
-export type LlmProvider = 'openai' | 'gemini' | 'ollama';
+export type LlmProvider = 'openai' | 'gemini' | 'ollama' | 'azure' | 'custom';
 
 interface SettingsState {
   // Navigation
@@ -24,20 +24,30 @@ interface SettingsState {
   llmApiKey: string;
   llmModelName: string;
   llmEndpoint: string;
+  llmAzureEndpoint: string;
+  llmAzureDeployment: string;
+  llmAzureApiVersion: string;
   llmConcurrency: number;
   llmRequestInterval: number; // in milliseconds
   lastLlmRequestTime: number;
+
   // Consolidation LLM Settings
   useConsolidationLlm: boolean;
   consolidationLlmProvider: LlmProvider;
   consolidationLlmApiKey: string;
   consolidationLlmModelName: string;
   consolidationLlmEndpoint: string;
+  consolidationLlmAzureEndpoint: string;
+  consolidationLlmAzureDeployment: string;
+  consolidationLlmAzureApiVersion: string;
   
   setLlmProvider: (provider: LlmProvider) => void;
   setLlmApiKey: (key: string) => void;
   setLlmModelName: (model: string) => void;
   setLlmEndpoint: (endpoint: string) => void;
+  setLlmAzureEndpoint: (endpoint: string) => void;
+  setLlmAzureDeployment: (deployment: string) => void;
+  setLlmAzureApiVersion: (version: string) => void;
   setLlmConcurrency: (concurrency: number) => void;
   setLlmRequestInterval: (interval: number) => void;
   updateLastLlmRequestTime: () => void;
@@ -47,6 +57,9 @@ interface SettingsState {
   setConsolidationLlmApiKey: (key: string) => void;
   setConsolidationLlmModelName: (model: string) => void;
   setConsolidationLlmEndpoint: (endpoint: string) => void;
+  setConsolidationLlmAzureEndpoint: (endpoint: string) => void;
+  setConsolidationLlmAzureDeployment: (deployment: string) => void;
+  setConsolidationLlmAzureApiVersion: (version: string) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
@@ -80,6 +93,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   llmApiKey: localStorage.getItem('llm_api_key') || '',
   llmModelName: localStorage.getItem('llm_model_name') || 'gpt-4o-mini',
   llmEndpoint: localStorage.getItem('llm_endpoint') || 'http://localhost:11434/api/generate',
+  llmAzureEndpoint: localStorage.getItem('llm_azure_endpoint') || '',
+  llmAzureDeployment: localStorage.getItem('llm_azure_deployment') || '',
+  llmAzureApiVersion: localStorage.getItem('llm_azure_api_version') || '2025-04-01-preview',
   llmConcurrency: Number(localStorage.getItem('llm_concurrency')) || 1,
   llmRequestInterval: localStorage.getItem('llm_request_interval') !== null 
     ? Number(localStorage.getItem('llm_request_interval')) 
@@ -89,8 +105,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setLlmProvider: (llmProvider) => {
     localStorage.setItem('llm_provider', llmProvider);
     // Set reasonable defaults for model when provider changes
-    const defaultModel = llmProvider === 'openai' ? 'gpt-4o-mini' : 
-                         llmProvider === 'gemini' ? 'gemini-2.5-flash' : 'qwen2.5:7b';
+    const defaultModel = llmProvider === 'openai' || llmProvider === 'azure' ? 'gpt-4o-mini' : 
+                         llmProvider === 'gemini' ? 'gemini-2.5-flash' : 
+                         llmProvider === 'custom' ? 'local-model' : 'qwen2.5:7b';
     
     // Set reasonable default request interval: Gemini (Free) is strict (15 RPM -> 4000ms), others 2000ms
     const defaultInterval = llmProvider === 'gemini' ? 4000 : 2000;
@@ -98,6 +115,14 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     localStorage.setItem('llm_model_name', defaultModel);
     localStorage.setItem('llm_request_interval', defaultInterval.toString());
     
+    // Default endpoint for custom
+    if (llmProvider === 'custom' && !localStorage.getItem('llm_endpoint')) {
+        const defaultCustomEndpoint = 'http://localhost:1234/v1';
+        localStorage.setItem('llm_endpoint', defaultCustomEndpoint);
+        set({ llmProvider, llmModelName: defaultModel, llmRequestInterval: defaultInterval, llmEndpoint: defaultCustomEndpoint });
+        return;
+    }
+
     set({ llmProvider, llmModelName: defaultModel, llmRequestInterval: defaultInterval });
   },
   setLlmApiKey: (llmApiKey) => {
@@ -111,6 +136,18 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setLlmEndpoint: (llmEndpoint) => {
     localStorage.setItem('llm_endpoint', llmEndpoint);
     set({ llmEndpoint });
+  },
+  setLlmAzureEndpoint: (llmAzureEndpoint) => {
+    localStorage.setItem('llm_azure_endpoint', llmAzureEndpoint);
+    set({ llmAzureEndpoint });
+  },
+  setLlmAzureDeployment: (llmAzureDeployment) => {
+    localStorage.setItem('llm_azure_deployment', llmAzureDeployment);
+    set({ llmAzureDeployment });
+  },
+  setLlmAzureApiVersion: (llmAzureApiVersion) => {
+    localStorage.setItem('llm_azure_api_version', llmAzureApiVersion);
+    set({ llmAzureApiVersion });
   },
   setLlmConcurrency: (llmConcurrency) => {
     localStorage.setItem('llm_concurrency', llmConcurrency.toString());
@@ -128,6 +165,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   consolidationLlmApiKey: localStorage.getItem('consolidation_llm_api_key') || '',
   consolidationLlmModelName: localStorage.getItem('consolidation_llm_model_name') || 'qwen2.5:7b',
   consolidationLlmEndpoint: localStorage.getItem('consolidation_llm_endpoint') || 'http://localhost:11434/api/generate',
+  consolidationLlmAzureEndpoint: localStorage.getItem('consolidation_llm_azure_endpoint') || '',
+  consolidationLlmAzureDeployment: localStorage.getItem('consolidation_llm_azure_deployment') || '',
+  consolidationLlmAzureApiVersion: localStorage.getItem('consolidation_llm_azure_api_version') || '2025-04-01-preview',
 
   setUseConsolidationLlm: (useConsolidationLlm) => {
     localStorage.setItem('use_consolidation_llm', useConsolidationLlm.toString());
@@ -135,13 +175,15 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setConsolidationLlmProvider: (consolidationLlmProvider) => {
     localStorage.setItem('consolidation_llm_provider', consolidationLlmProvider);
-    const defaultModel = consolidationLlmProvider === 'openai' ? 'gpt-4o-mini' : 
-                         consolidationLlmProvider === 'gemini' ? 'gemini-2.5-flash' : 'qwen2.5:7b';
+    const defaultModel = consolidationLlmProvider === 'openai' || consolidationLlmProvider === 'azure' ? 'gpt-4o-mini' : 
+                         consolidationLlmProvider === 'gemini' ? 'gemini-2.5-flash' : 
+                         consolidationLlmProvider === 'custom' ? 'local-model' : 'qwen2.5:7b';
     localStorage.setItem('consolidation_llm_model_name', defaultModel);
     
     let defaultEndpoint = localStorage.getItem('consolidation_llm_endpoint') || 'http://localhost:11434/api/generate';
     if (consolidationLlmProvider === 'ollama') defaultEndpoint = 'http://localhost:11434/api/generate';
     else if (consolidationLlmProvider === 'openai') defaultEndpoint = 'https://api.openai.com/v1/chat/completions';
+    else if (consolidationLlmProvider === 'custom') defaultEndpoint = 'http://localhost:1234/v1';
     localStorage.setItem('consolidation_llm_endpoint', defaultEndpoint);
 
     set({ 
@@ -161,5 +203,17 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setConsolidationLlmEndpoint: (consolidationLlmEndpoint) => {
     localStorage.setItem('consolidation_llm_endpoint', consolidationLlmEndpoint);
     set({ consolidationLlmEndpoint });
+  },
+  setConsolidationLlmAzureEndpoint: (consolidationLlmAzureEndpoint) => {
+    localStorage.setItem('consolidation_llm_azure_endpoint', consolidationLlmAzureEndpoint);
+    set({ consolidationLlmAzureEndpoint });
+  },
+  setConsolidationLlmAzureDeployment: (consolidationLlmAzureDeployment) => {
+    localStorage.setItem('consolidation_llm_azure_deployment', consolidationLlmAzureDeployment);
+    set({ consolidationLlmAzureDeployment });
+  },
+  setConsolidationLlmAzureApiVersion: (consolidationLlmAzureApiVersion) => {
+    localStorage.setItem('consolidation_llm_azure_api_version', consolidationLlmAzureApiVersion);
+    set({ consolidationLlmAzureApiVersion });
   },
 }));

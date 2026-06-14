@@ -4,6 +4,9 @@ export interface LlmConfig {
   apiKey?: string;
   modelName?: string;
   endpoint?: string;
+  azureEndpoint?: string;
+  azureDeployment?: string;
+  azureApiVersion?: string;
   concurrency?: number;
 }
 
